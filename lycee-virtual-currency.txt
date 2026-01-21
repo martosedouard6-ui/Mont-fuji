@@ -1,0 +1,687 @@
+import React, { useState, useEffect } from 'react';
+import { User, Ticket, Clock, Plus, Trash2, Search, Lock, LogIn, UserPlus } from 'lucide-react';
+
+const LyceeVirtualCurrency = () => {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [tickets, setTickets] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [view, setView] = useState('account');
+  const [authView, setAuthView] = useState('login');
+
+  // Formulaires
+  const [loginName, setLoginName] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [signupName, setSignupName] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
+  const [customCode, setCustomCode] = useState('');
+  const [customAmount, setCustomAmount] = useState('');
+  const [batchAmount, setBatchAmount] = useState('10');
+  const [batchQuantity, setBatchQuantity] = useState('10');
+  const [declareCode, setDeclareCode] = useState('');
+  const [declareOtherUser, setDeclareOtherUser] = useState('');
+  const [declareType, setDeclareType] = useState('received');
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // Charger les données au démarrage
+  useEffect(() => {
+    loadData();
+    const interval = setInterval(loadData, 2000); // Actualisation toutes les 2 secondes
+    return () => clearInterval(interval);
+  }, []);
+
+  const loadData = async () => {
+    try {
+      const [usersData, ticketsData, transactionsData] = await Promise.all([
+        window.storage.get('users', true).catch(() => null),
+        window.storage.get('tickets', true).catch(() => null),
+        window.storage.get('transactions', true).catch(() => null)
+      ]);
+
+      if (usersData) {
+        const parsedUsers = JSON.parse(usersData.value);
+        setUsers(parsedUsers);
+        // Mettre à jour currentUser si connecté
+        if (currentUser) {
+          const updatedUser = parsedUsers.find(u => u.id === currentUser.id);
+          if (updatedUser) setCurrentUser(updatedUser);
+        }
+      } else {
+        // Créer l'admin par défaut
+        const defaultAdmin = { id: 1, name: 'Admin', password: 'admin123', balance: 0, isAdmin: true };
+        await window.storage.set('users', JSON.stringify([defaultAdmin]), true);
+        setUsers([defaultAdmin]);
+      }
+
+      if (ticketsData) {
+        setTickets(JSON.parse(ticketsData.value));
+      }
+
+      if (transactionsData) {
+        setTransactions(JSON.parse(transactionsData.value));
+      }
+
+      setIsLoading(false);
+    } catch (error) {
+      console.error('Erreur de chargement:', error);
+      setIsLoading(false);
+    }
+  };
+
+  const saveUsers = async (newUsers) => {
+    try {
+      await window.storage.set('users', JSON.stringify(newUsers), true);
+      setUsers(newUsers);
+    } catch (error) {
+      console.error('Erreur de sauvegarde:', error);
+    }
+  };
+
+  const saveTickets = async (newTickets) => {
+    try {
+      await window.storage.set('tickets', JSON.stringify(newTickets), true);
+      setTickets(newTickets);
+    } catch (error) {
+      console.error('Erreur de sauvegarde:', error);
+    }
+  };
+
+  const saveTransactions = async (newTransactions) => {
+    try {
+      await window.storage.set('transactions', JSON.stringify(newTransactions), true);
+      setTransactions(newTransactions);
+    } catch (error) {
+      console.error('Erreur de sauvegarde:', error);
+    }
+  };
+
+  const generateRandomCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+  };
+
+  const handleLogin = () => {
+    if (!loginName.trim() || !loginPassword.trim()) {
+      alert('Veuillez remplir tous les champs');
+      return;
+    }
+    const user = users.find(u => u.name === loginName && u.password === loginPassword);
+    if (user) {
+      setCurrentUser(user);
+      setLoginName('');
+      setLoginPassword('');
+    } else {
+      alert('Nom ou mot de passe incorrect');
+    }
+  };
+
+  const handleSignup = () => {
+    if (!signupName.trim() || !signupPassword.trim()) {
+      alert('Veuillez remplir tous les champs');
+      return;
+    }
+    if (signupPassword !== signupConfirmPassword) {
+      alert('Les mots de passe ne correspondent pas');
+      return;
+    }
+    if (users.some(u => u.name === signupName)) {
+      alert('Ce nom est déjà utilisé');
+      return;
+    }
+    const newUser = {
+      id: Date.now(),
+      name: signupName,
+      password: signupPassword,
+      balance: 0,
+      isAdmin: false
+    };
+    saveUsers([...users, newUser]);
+    setCurrentUser(newUser);
+    setSignupName('');
+    setSignupPassword('');
+    setSignupConfirmPassword('');
+    alert('Compte créé avec succès');
+  };
+
+  const createCustomTicket = () => {
+    if (!customCode.trim() || !customAmount) {
+      alert('Veuillez remplir tous les champs');
+      return;
+    }
+    if (tickets.some(t => t.code === customCode.toUpperCase())) {
+      alert('Ce code existe déjà');
+      return;
+    }
+    const newTicket = {
+      id: Date.now(),
+      code: customCode.toUpperCase(),
+      amount: parseInt(customAmount),
+      status: 'active',
+      createdAt: new Date().toISOString()
+    };
+    saveTickets([...tickets, newTicket]);
+    setCustomCode('');
+    setCustomAmount('');
+    alert('Code créé avec succès');
+  };
+
+  const createBatchTickets = () => {
+    const newTickets = [];
+    const qty = parseInt(batchQuantity);
+    const amt = parseInt(batchAmount);
+    for (let i = 0; i < qty; i++) {
+      let code;
+      do {
+        code = generateRandomCode();
+      } while (tickets.some(t => t.code === code) || newTickets.some(t => t.code === code));
+      newTickets.push({
+        id: Date.now() + i,
+        code: code,
+        amount: amt,
+        status: 'active',
+        createdAt: new Date().toISOString()
+      });
+    }
+    saveTickets([...tickets, ...newTickets]);
+    alert(`${qty} tickets créés`);
+  };
+
+  const declareTransaction = async () => {
+    if (!declareCode.trim() || !declareOtherUser) {
+      alert('Veuillez remplir tous les champs');
+      return;
+    }
+    const ticket = tickets.find(t => t.code === declareCode.toUpperCase());
+    if (!ticket) {
+      alert('Code invalide');
+      return;
+    }
+    if (ticket.status !== 'active') {
+      alert('Ce code a déjà été utilisé ou désactivé');
+      return;
+    }
+    const otherUser = users.find(u => u.id === parseInt(declareOtherUser));
+    if (!otherUser) {
+      alert('Utilisateur invalide');
+      return;
+    }
+    const fromUser = declareType === 'given' ? currentUser : otherUser;
+    const toUser = declareType === 'given' ? otherUser : currentUser;
+
+    const updatedUsers = users.map(u => {
+      if (u.id === fromUser.id) return { ...u, balance: u.balance - ticket.amount };
+      if (u.id === toUser.id) return { ...u, balance: u.balance + ticket.amount };
+      return u;
+    });
+
+    const updatedTickets = tickets.map(t =>
+      t.code === ticket.code ? { ...t, status: 'used', usedAt: new Date().toISOString() } : t
+    );
+
+    const updatedTransactions = [{
+      id: Date.now(),
+      ticketCode: ticket.code,
+      from: fromUser.name,
+      to: toUser.name,
+      amount: ticket.amount,
+      validatedAt: new Date().toISOString()
+    }, ...transactions];
+
+    await saveUsers(updatedUsers);
+    await saveTickets(updatedTickets);
+    await saveTransactions(updatedTransactions);
+
+    alert(`Transaction validée: ${fromUser.name} → ${toUser.name} : ${ticket.amount} pièces`);
+    setDeclareCode('');
+    setDeclareOtherUser('');
+  };
+
+  const updateBalance = (userId, newBalance) => {
+    const updatedUsers = users.map(u =>
+      u.id === userId ? { ...u, balance: parseInt(newBalance) || 0 } : u
+    );
+    saveUsers(updatedUsers);
+  };
+
+  const deactivateTicket = (ticketId) => {
+    if (confirm('Désactiver ce ticket ?')) {
+      const updatedTickets = tickets.map(t =>
+        t.id === ticketId ? { ...t, status: 'deactivated' } : t
+      );
+      saveTickets(updatedTickets);
+    }
+  };
+
+  const filteredTickets = tickets.filter(t =>
+    t.code.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-indigo-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Chargement...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 flex items-center justify-center">
+        <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
+          <div className="text-center mb-8">
+            <div className="bg-indigo-600 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Ticket className="text-white" size={32} />
+            </div>
+            <h1 className="text-3xl font-bold text-gray-800 mb-2">Monnaie Virtuelle</h1>
+            <p className="text-gray-600">Système de paiement du lycée</p>
+          </div>
+
+          <div className="flex mb-6 bg-gray-100 rounded-lg p-1">
+            <button
+              onClick={() => setAuthView('login')}
+              className={`flex-1 py-2 rounded-md transition ${
+                authView === 'login' ? 'bg-white shadow text-indigo-600 font-semibold' : 'text-gray-600'
+              }`}
+            >
+              <LogIn className="inline mr-2" size={18} />
+              Connexion
+            </button>
+            <button
+              onClick={() => setAuthView('signup')}
+              className={`flex-1 py-2 rounded-md transition ${
+                authView === 'signup' ? 'bg-white shadow text-indigo-600 font-semibold' : 'text-gray-600'
+              }`}
+            >
+              <UserPlus className="inline mr-2" size={18} />
+              Inscription
+            </button>
+          </div>
+
+          {authView === 'login' ? (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Nom</label>
+                <input
+                  type="text"
+                  value={loginName}
+                  onChange={(e) => setLoginName(e.target.value)}
+                  onKeyPress={(e) => e.key === 'Enter' && handleLogin()}
+                  placeholder="Votre nom"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Mot de passe</label>
+                <input
+                  type="password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  onKeyPress={(e) => e.key === 'Enter' && handleLogin()}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg"
+                />
+              </div>
+              <button
+                onClick={handleLogin}
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg transition"
+              >
+                Se connecter
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Nom</label>
+                <input
+                  type="text"
+                  value={signupName}
+                  onChange={(e) => setSignupName(e.target.value)}
+                  placeholder="Pierre Martin"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Mot de passe</label>
+                <input
+                  type="password"
+                  value={signupPassword}
+                  onChange={(e) => setSignupPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Confirmer</label>
+                <input
+                  type="password"
+                  value={signupConfirmPassword}
+                  onChange={(e) => setSignupConfirmPassword(e.target.value)}
+                  onKeyPress={(e) => e.key === 'Enter' && handleSignup()}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg"
+                />
+              </div>
+              <button
+                onClick={handleSignup}
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg transition"
+              >
+                Créer mon compte
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="bg-indigo-600 text-white shadow-lg">
+        <div className="max-w-7xl mx-auto px-4 py-4">
+          <div className="flex justify-between items-center">
+            <div>
+              <h1 className="text-2xl font-bold">Monnaie Virtuelle</h1>
+              <p className="text-indigo-200 text-sm">Connecté : {currentUser.name}</p>
+            </div>
+            <button
+              onClick={() => setCurrentUser(null)}
+              className="bg-indigo-700 hover:bg-indigo-800 px-4 py-2 rounded-lg transition flex items-center"
+            >
+              <Lock className="mr-2" size={18} />
+              Déconnexion
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white border-b">
+        <div className="max-w-7xl mx-auto px-4">
+          <div className="flex space-x-1">
+            <button
+              onClick={() => setView('account')}
+              className={`px-6 py-3 font-medium transition ${
+                view === 'account' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-gray-600'
+              }`}
+            >
+              <User className="inline mr-2" size={18} />
+              Mon Compte
+            </button>
+            <button
+              onClick={() => setView('declare')}
+              className={`px-6 py-3 font-medium transition ${
+                view === 'declare' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-gray-600'
+              }`}
+            >
+              <Ticket className="inline mr-2" size={18} />
+              Utiliser un Ticket
+            </button>
+            {currentUser.isAdmin && (
+              <button
+                onClick={() => setView('admin')}
+                className={`px-6 py-3 font-medium transition ${
+                  view === 'admin' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-gray-600'
+                }`}
+              >
+                <Plus className="inline mr-2" size={18} />
+                Administration
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        {view === 'account' && (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-2xl p-8 text-white">
+              <div className="text-sm opacity-90 mb-2">Solde actuel</div>
+              <div className="text-5xl font-bold">{currentUser.balance} <span className="text-2xl">pièces</span></div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow p-6">
+              <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                <Clock className="mr-2" size={24} />
+                Historique
+              </h2>
+              {transactions.filter(tx => tx.from === currentUser.name || tx.to === currentUser.name).length === 0 ? (
+                <p className="text-gray-500 text-center py-8">Aucune transaction</p>
+              ) : (
+                <div className="space-y-2">
+                  {transactions.filter(tx => tx.from === currentUser.name || tx.to === currentUser.name).map(tx => (
+                    <div key={tx.id} className="border rounded-lg p-4">
+                      <div className="flex justify-between">
+                        <div>
+                          <div className="font-semibold">{tx.from} → {tx.to}</div>
+                          <div className="text-sm text-gray-500">Code: {tx.ticketCode}</div>
+                        </div>
+                        <div className={`text-lg font-bold ${tx.to === currentUser.name ? 'text-green-600' : 'text-red-600'}`}>
+                          {tx.to === currentUser.name ? '+' : '-'}{tx.amount}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {view === 'declare' && (
+          <div className="bg-white rounded-xl shadow p-6">
+            <h2 className="text-xl font-bold text-gray-800 mb-6">Utiliser un ticket</h2>
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+              <p className="text-sm text-blue-800">💡 Validation immédiate, pas besoin de confirmation !</p>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Code du ticket</label>
+                <input
+                  type="text"
+                  value={declareCode}
+                  onChange={(e) => setDeclareCode(e.target.value.toUpperCase())}
+                  placeholder="A5K9X"
+                  className="w-full px-4 py-3 border rounded-lg uppercase font-mono text-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Type</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    onClick={() => setDeclareType('received')}
+                    className={`p-4 rounded-lg border-2 transition ${
+                      declareType === 'received' ? 'border-indigo-600 bg-indigo-50' : 'border-gray-200'
+                    }`}
+                  >
+                    <div className="font-semibold">J'ai reçu</div>
+                  </button>
+                  <button
+                    onClick={() => setDeclareType('given')}
+                    className={`p-4 rounded-lg border-2 transition ${
+                      declareType === 'given' ? 'border-indigo-600 bg-indigo-50' : 'border-gray-200'
+                    }`}
+                  >
+                    <div className="font-semibold">J'ai donné</div>
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  {declareType === 'received' ? 'Reçu de' : 'Donné à'}
+                </label>
+                <select
+                  value={declareOtherUser}
+                  onChange={(e) => setDeclareOtherUser(e.target.value)}
+                  className="w-full px-4 py-3 border rounded-lg"
+                >
+                  <option value="">Sélectionner</option>
+                  {users.filter(u => u.id !== currentUser.id).map(u => (
+                    <option key={u.id} value={u.id}>{u.name}</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                onClick={declareTransaction}
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-4 rounded-lg"
+              >
+                ✅ Valider
+              </button>
+            </div>
+          </div>
+        )}
+
+        {view === 'admin' && currentUser.isAdmin && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-xl shadow p-6">
+              <h2 className="text-xl font-bold text-gray-800 mb-6">Gestion des soldes</h2>
+              <div className="space-y-3">
+                {users.map(user => (
+                  <div key={user.id} className="flex justify-between items-center p-4 border rounded-lg">
+                    <div className="font-semibold">{user.name}</div>
+                    <div className="flex items-center space-x-3">
+                      <input
+                        type="number"
+                        value={user.balance}
+                        onChange={(e) => updateBalance(user.id, e.target.value)}
+                        className="w-24 px-3 py-2 border rounded-lg text-right"
+                      />
+                      <span>pièces</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow p-6">
+              <h2 className="text-xl font-bold text-gray-800 mb-6">Créer un code personnalisé</h2>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Code</label>
+                    <input
+                      type="text"
+                      value={customCode}
+                      onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
+                      placeholder="PIERRE20"
+                      className="w-full px-4 py-3 border rounded-lg uppercase font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Montant</label>
+                    <input
+                      type="number"
+                      value={customAmount}
+                      onChange={(e) => setCustomAmount(e.target.value)}
+                      placeholder="20"
+                      className="w-full px-4 py-3 border rounded-lg"
+                    />
+                  </div>
+                </div>
+                <button
+                  onClick={createCustomTicket}
+                  className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg"
+                >
+                  <Plus className="inline mr-2" size={18} />
+                  Créer
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow p-6">
+              <h2 className="text-xl font-bold text-gray-800 mb-6">Générer par lot</h2>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Montant</label>
+                    <select
+                      value={batchAmount}
+                      onChange={(e) => setBatchAmount(e.target.value)}
+                      className="w-full px-4 py-3 border rounded-lg"
+                    >
+                      <option value="5">5 pièces</option>
+                      <option value="10">10 pièces</option>
+                      <option value="20">20 pièces</option>
+                      <option value="50">50 pièces</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Quantité</label>
+                    <input
+                      type="number"
+                      value={batchQuantity}
+                      onChange={(e) => setBatchQuantity(e.target.value)}
+                      className="w-full px-4 py-3 border rounded-lg"
+                    />
+                  </div>
+                </div>
+                <button
+                  onClick={createBatchTickets}
+                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg"
+                >
+                  Générer {batchQuantity} tickets
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow p-6">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-xl font-bold text-gray-800">Tickets ({tickets.length})</h2>
+                <div className="relative">
+                  <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Rechercher..."
+                    className="pl-10 pr-4 py-2 border rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="max-h-96 overflow-y-auto space-y-2">
+                {filteredTickets.length === 0 ? (
+                  <p className="text-gray-500 text-center py-8">Aucun ticket</p>
+                ) : (
+                  filteredTickets.map(ticket => (
+                    <div key={ticket.id} className={`p-4 border rounded-lg flex justify-between ${
+                      ticket.status !== 'active' ? 'bg-gray-50 opacity-60' : ''
+                    }`}>
+                      <div>
+                        <div className="font-mono font-bold text-lg">{ticket.code}</div>
+                        <div className="text-sm text-gray-600">{ticket.amount} pièces</div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        {ticket.status === 'active' && (
+                          <button
+                            onClick={() => deactivateTicket(ticket.id)}
+                            className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        )}
+                        <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                          ticket.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'
+                        }`}>
+                          {ticket.status === 'active' ? 'Actif' : ticket.status === 'used' ? 'Utilisé' : 'Désactivé'}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default LyceeVirtualCurrency;
